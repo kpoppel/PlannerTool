@@ -13,7 +13,7 @@ Template - do not change :
 ### Changed
 ### Fixed
 ---
-## [v6.0.1] - unreleased
+## [v6.0.1] - 2026-11-29
 ### Added
 ### Changed
 - Allow users and administrators to update account email addresses without losing account identity or access.
