@@ -128,27 +128,6 @@ describe('config-modal', () => {
     expect(modal._qs('#retryStaffingBtn').hidden).to.equal(true);
   });
 
-  it('offers a one-way legacy account link only when the server permits it', async () => {
-    const state = createMockAuth('entra_signed_in').state;
-    const linkAccount = vi.fn().mockResolvedValue(undefined);
-    modal.authentication = { state: { ...state,
-      capabilities: { ...state.capabilities, linkAccount: true } },
-      subscribe: () => () => {}, linkAccount };
-    await modal.updateComplete;
-    modal._qs('#legacyAccountEmail').value = 'existing@example.test';
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
-    await modal._onLinkAccount();
-    expect(linkAccount.mock.calls.length).to.equal(0);
-    window.confirm.mockReturnValue(true);
-    await modal._onLinkAccount();
-    expect(linkAccount.mock.calls[0]).to.deep.equal(['existing@example.test']);
-    linkAccount.mockRejectedValue(Object.assign(new Error('Denied'), { code: 'access_denied' }));
-    await modal._onLinkAccount();
-    await modal.updateComplete;
-    expect(modal._linkError).to.equal('This account is not eligible for linking.');
-    expect(modal._qs('#linkAccountBtn').disabled).to.equal(false);
-  });
-
   it('offers account deletion without any pairing controls', async () => {
     await modal.updateComplete;
     expect(modal._qs('#pairBrowserBtn')).to.equal(null);
@@ -193,12 +172,16 @@ describe('config-modal', () => {
     await first;
   });
 
-  it('shows account email as non-editable text rather than an input', async () => {
+  it('allows the account email to be edited and saves it on the server', async () => {
     await modal.updateComplete;
     const email = modal._qs('#configEmail');
-    expect(email.tagName).to.equal('OUTPUT');
-    expect(modal._qs('input#configEmail')).to.equal(null);
+    expect(email.tagName).to.equal('INPUT');
     expect(modal._qs('label[for="configEmail"]').textContent).to.equal('Account email');
+    const update = vi.spyOn(dataService, 'updateAccountEmail').mockResolvedValue(undefined);
+    vi.spyOn(dataService, 'saveConfig').mockResolvedValue({ ok: true });
+    email.value = 'new@example.com';
+    modal._qs('#saveConfigBtn').click();
+    await vi.waitFor(() => expect(update.mock.calls[0]).to.deep.equal(['new@example.com']));
   });
 
   it('_populate reads prefs and fills inputs (mocked)', async () => {
@@ -225,6 +208,7 @@ describe('config-modal', () => {
       saved[k] = v;
     };
     dataService.saveConfig = async (cfg) => ({ ok: true });
+    vi.spyOn(dataService, 'updateAccountEmail').mockResolvedValue(undefined);
     // wait for Lit render/update lifecycle to complete and find inner modal elements
     if (modal.updateComplete) await modal.updateComplete;
     const inner2 =

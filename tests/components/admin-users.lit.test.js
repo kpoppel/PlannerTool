@@ -39,7 +39,7 @@ describe('User management', () => {
   });
 
   it('grants and revokes individual permissions without discarding other grants', async () => {
-    const account = { id: 'delegate-id', email: 'delegate@example.com',
+    const account = { id: 'delegate-id', name: 'Delegate', email: 'delegate@example.com',
       permissions: ['manage_projects'], lastActive: null };
     vi.spyOn(adminProvider, 'getUsers').mockResolvedValue({ ok: true, data: {
       accounts: [account], currentId: 'admin-id',
@@ -74,7 +74,8 @@ describe('User management', () => {
 
   async function mount(accounts) {
     vi.spyOn(adminProvider, 'getUsers').mockResolvedValue({ ok: true, data: {
-      accounts, currentId: 'self', requiresPat: false,
+      accounts: accounts.map((user) => ({ name: user.email, ...user })),
+      currentId: 'self', requiresPat: false,
     } });
     const element = document.createElement('admin-users');
     document.body.append(element);
@@ -88,6 +89,21 @@ describe('User management', () => {
     { id: 'delegate', email: 'delegate@example.com', permissions: ['manage_projects'], lastActive: null },
     { id: 'standard', email: 'standard@example.com', permissions: [], lastActive: null },
   ];
+
+  it('shows names and allows an administrator to update a contact email', async () => {
+    const user = { id: 'named', name: 'Named User', email: '', permissions: [], lastActive: null };
+    const element = await mount([user]);
+    const save = vi.spyOn(adminProvider, 'setUserEmail').mockResolvedValue({ ok: true });
+    expect(element.shadowRoot.textContent).toContain('Named User');
+    element.account = user;
+    element._openDialog('account');
+    await element.updateComplete;
+    const input = element.shadowRoot.querySelector('#account-email');
+    input.value = 'new@example.com';
+    input.dispatchEvent(new Event('input'));
+    await element._saveEmail();
+    expect(save).toHaveBeenCalledWith('named', 'new@example.com');
+  });
 
   it('renders each user once and filters effective access including administrators', async () => {
     const element = await mount(accounts());

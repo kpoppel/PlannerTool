@@ -3,6 +3,21 @@ import pytest
 from planner_lib.storage.memory_backend import MemoryStorage
 
 
+def test_orphaned_identity_placeholder_is_hidden_and_can_be_assigned_email():
+    from planner_lib.accounts.config import AccountCredentialsPayload, AccountManager
+
+    storage = MemoryStorage()
+    accounts = AccountManager(storage)
+    account_id = accounts.create_account(
+        AccountCredentialsPayload(email='opaque@identity.invalid'))['id']
+    profile = accounts.list_user_profiles()[0]
+    assert profile['name'] == 'Unknown user'
+    assert profile['email'] == ''
+    accounts.update_email(account_id, 'assigned@example.com')
+    assert accounts.get_account_id('assigned@example.com') == account_id
+    assert accounts.list_user_profiles()[0]['email'] == 'assigned@example.com'
+
+
 # ---------------------------------------------------------------------------
 # 1. Email validation
 # ---------------------------------------------------------------------------

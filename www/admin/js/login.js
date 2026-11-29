@@ -33,7 +33,7 @@ async function initializeLogin() {
         if (event.detail) await checkAccess();
       });
       document.querySelector('.login-card').appendChild(status);
-      if (authentication.state.account !== null) await checkAccess();
+      if (authentication.state.account !== null && authentication.state.account.email !== '') await checkAccess();
     }
   } catch (error) {
     showAuthenticationStartupFailure(error);

@@ -10,6 +10,31 @@ import { AUTH_SCENARIOS, createMockAuth, OTHER_MOCK_ACCOUNT } from '../helpers/m
 const uiCommands = createUiCommands(store, bus);
 
 describe('isolated authentication scenarios', () => {
+  it('requests a missing email before completing sign-in and permits retry', async () => {
+    const state = { ...createMockAuth('entra_signed_in').state,
+      account: { uuid: 'first', name: 'New User', email: '' } };
+    const model = { state, subscribe: () => () => {},
+      signIn: vi.fn().mockResolvedValue(true),
+      updateEmail: vi.fn().mockRejectedValueOnce(new Error('Email already in use'))
+        .mockResolvedValueOnce(undefined) };
+    const status = document.createElement('auth-status');
+    status.authentication = model;
+    document.body.append(status);
+    await status.updateComplete;
+    const complete = vi.fn();
+    status.addEventListener('auth-complete', complete);
+    await status._onSignIn();
+    expect(complete).not.toHaveBeenCalled();
+    status.shadowRoot.querySelector('#account-email').value = 'user@example.com';
+    await status._onEmailSubmit(new Event('submit'));
+    await status.updateComplete;
+    expect(status.shadowRoot.textContent).toContain('Email already in use');
+    await status._onEmailSubmit(new Event('submit'));
+    expect(model.updateEmail).toHaveBeenLastCalledWith('user@example.com');
+    expect(complete).toHaveBeenCalledOnce();
+    status.remove();
+  });
+
   it('does not claim a local session is active after signed-out sign-in fails', async () => {
     const model = createMockAuth('entra_signed_out');
     vi.spyOn(model, 'signIn').mockRejectedValue(
@@ -110,8 +135,8 @@ describe('isolated authentication scenarios', () => {
   it('retains admin permissions and removal without enrollment or key reset', async () => {
     vi.spyOn(adminProvider, 'getUsers').mockResolvedValue({ ok: true, data: {
       currentId: 'admin', requiresPat: true, accounts: [
-        { id: 'admin', email: 'admin@example.com', permissions: ['admin'], lastActive: null },
-        { id: 'user', email: 'user@example.com', permissions: [], lastActive: null },
+        { id: 'admin', name: 'Admin', email: 'admin@example.com', permissions: ['admin'], lastActive: null },
+        { id: 'user', name: 'User', email: 'user@example.com', permissions: [], lastActive: null },
       ],
     } });
     const model = createMockAuth('entra_signed_in');

@@ -5,6 +5,47 @@ from planner_lib.middleware.session import get_session_context_from_request
 pytestmark = pytest.mark.real_auth
 
 
+def test_enrolled_email_change_keeps_session_and_account_key(client):
+    enrolled = client.post('/api/auth/enroll', json={
+        'email': 'old@example.com', 'name': 'Original User',
+    }).json()
+    accounts = client.app.state.container.get('account_manager')
+    account_id = accounts.get_account_id('old@example.com')
+    assert client.put('/api/auth/email', json={'email': 'new@example.com'}).status_code == 200
+    assert client.get('/api/auth/me').json()['email'] == 'new@example.com'
+    assert accounts.get_account_id('new@example.com') == account_id
+    assert client.post('/api/session').json()['email'] == 'new@example.com'
+    assert client.post('/api/auth/enroll', json={
+        'email': 'new@example.com', 'accountKey': enrolled['accountKey'],
+    }).status_code == 200
+
+
+def test_email_updates_reject_conflicts_and_allow_admin_to_update_another_account(client):
+    from planner_lib.accounts.config import AccountCredentialsPayload
+
+    client.post('/api/auth/enroll', json={'email': 'admin@example.com', 'name': 'Admin'})
+    accounts = client.app.state.container.get('account_manager')
+    other = accounts.create_account(AccountCredentialsPayload(email='other@example.com'))
+    assert client.put('/api/auth/email', json={'email': 'OTHER@example.com'}).status_code == 409
+    assert client.put('/api/auth/email', json={'email': 'bad'}).status_code == 400
+    assert client.put('/api/auth/email', json={'email': 'reserved@identity.invalid'}).status_code == 400
+    assert client.put(f"/admin/v1/users/{other['id']}/email",
+                      json={'email': 'changed@example.com'}).status_code == 200
+    assert accounts.get_account_id('changed@example.com') == other['id']
+    assert accounts.get_account_id('admin@example.com') != other['id']
+
+
+def test_email_update_requires_a_session_and_admin_updates_require_admin(client):
+    assert client.put('/api/auth/email', json={'email': 'new@example.com'}).status_code == 401
+    client.post('/api/auth/enroll', json={'email': 'person@example.com', 'name': 'Person'})
+    accounts = client.app.state.container.get('account_manager')
+    account_id = accounts.get_account_id('person@example.com')
+    accounts.set_permissions(account_id, [])
+    assert client.put(f'/admin/v1/users/{account_id}/email',
+                      json={'email': 'changed@example.com'}).status_code in (401, 403)
+    assert accounts.get_account_id('person@example.com') == account_id
+
+
 @pytest.mark.parametrize('permission,allowed', [
     ('manage_projects', '/admin/v1/projects'),
     ('manage_workforce_teams', '/admin/v1/workforce'),
@@ -145,7 +186,10 @@ def test_enrollment_session_and_second_device(client):
     assert response.json()['accountKey']
     assert 'sessionId' not in response.json()
     assert 'httponly' in response.headers['set-cookie'].lower()
-    assert client.post('/api/session').json() == {'email': 'new@example.com'}
+    assert client.post('/api/session').json() == {
+        'email': 'new@example.com',
+        'uuid': client.app.state.container.get('account_manager').get_account_id('new@example.com'),
+    }
     assert client.post('/api/auth/enroll', json={
         'email': 'new@example.com', 'name': 'Someone Else',
     }).status_code == 409
@@ -180,7 +224,7 @@ def test_first_enrollment_claims_admin_and_preserves_profile_contract(client, mo
     monkeypatch.setattr(accounts, 'load', load_account)
     profile = client.get('/api/auth/me').json()
     assert set(profile) == {
-        'email', 'name', 'patRequired', 'patError', 'permissions',
+        'email', 'uuid', 'name', 'patRequired', 'patError', 'permissions',
         'currentDeviceId', 'devices',
     }
     assert profile['email'] == 'first-admin@example.com'
@@ -214,7 +258,7 @@ def test_profile_uses_login_adapter_projection_for_authenticated_uuid(client, mo
 
     assert response.status_code == 200
     assert response.json() == {
-        'email': 'profile@example.com', 'name': 'Adapter Name',
+        'email': 'profile@example.com', 'uuid': account_id, 'name': 'Adapter Name',
         'patRequired': False, 'patError': None, 'permissions': ['admin'],
         'currentDeviceId': None, 'devices': [],
     }

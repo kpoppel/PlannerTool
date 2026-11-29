@@ -13,6 +13,13 @@ Template - do not change :
 ### Changed
 ### Fixed
 ---
+## [v6.0.1] - unreleased
+### Added
+### Changed
+- Allow users and administrators to update account email addresses without losing account identity or access.
+### Fixed
+- Request an email when external sign-in does not provide one, and show user names and contact addresses in administration.
+
 ## [v6.0.0] - 2026-11-27
 ### Added
 - Explore a team's work across plans without changing the selected plans. In single-team focus, read-only **Other plan** rows identify additional commitments and link to their source tasks.

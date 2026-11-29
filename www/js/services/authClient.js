@@ -77,6 +77,13 @@ export function createAuthClient({ adapter, initialState, instance, onAccountCha
       await apply(next);
       return state;
     },
+    async updateEmail(email) {
+      const started = generation;
+      const next = await adapter.updateEmail(email);
+      if (started !== generation) throw new Error('Stale authentication response');
+      await apply(next);
+      return state;
+    },
     async logout() {
       generation += 1;
       await apply(await adapter.logout());
@@ -134,6 +141,20 @@ export function createBrokerHttpAdapter({ apiUrl, fetchImpl, presentLogin, onLog
       return request('me');
     },
     linkAccount: email => request('links/claim', 'POST', { email }),
+    async updateEmail(email) {
+      const response = await fetchImpl(`${apiUrl}/auth/email`, {
+        method: 'PUT', credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        if (payload.detail !== undefined) throw new Error(payload.detail.message);
+        throw new Error(payload.error);
+      }
+      if (payload.mode !== 'broker') throw new Error('Invalid authentication profile');
+      return payload;
+    },
     async logout() {
       const state = await request('logout', 'POST');
       onLogout(state);

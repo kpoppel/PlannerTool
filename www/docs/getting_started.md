@@ -18,7 +18,7 @@ Open the gear (Settings) menu and choose **Configuration** to manage your accoun
 ![Configuration dialog](img/config_modal.png)
 
 Fields
-- Account email: the signed-in account identity, displayed as non-editable text.
+- Account email: update your contact address. Enrollment-based sign-in uses the new address with your account key.
 - Personal Access Token (PAT): in PAT-based installations, enter your Azure DevOps PAT. Demo or static sources may not need one. Entra installations do not use this field.
 - Remembered browsers: in enrollment-based installations, use **Refresh device list** to inspect or revoke browsers. See [Account Access](account_access.md).
 - Autosave interval (minutes, 0=off): saves changed editable scenarios to your account at this interval. This is a browser preference; it does not publish changes to Azure DevOps. See [Scenarios & Saving](scenarios.md).

@@ -13,8 +13,6 @@ class ConfigModal extends LitElement {
     authentication: { attribute: false },
     open: { type: Boolean },
     _signingOut: { state: true },
-    _linking: { state: true },
-    _linkError: { state: true },
   };
 
   constructor() {
@@ -23,9 +21,8 @@ class ConfigModal extends LitElement {
     new AuthPresentationController(this);
     this.open = false;
     this._signingOut = false;
-    this._linking = false;
-    this._linkError = '';
     this._deletionDialog = null;
+    this._originalEmail = '';
   }
 
   connectedCallback() {
@@ -53,6 +50,7 @@ class ConfigModal extends LitElement {
     if (this.authentication !== null && this.authentication.state.account !== null) {
       emailInput.value = this.authentication.state.account.email;
     }
+    this._originalEmail = emailInput.value;
     const storedAutosave = await dataService.getLocalPref('autosave.interval');
     if (storedAutosave !== undefined && autosaveInput)
       autosaveInput.value = storedAutosave;
@@ -78,25 +76,6 @@ class ConfigModal extends LitElement {
       console.error('Signing out failed', error);
       status.textContent = 'Could not sign out. Please try again.';
       this._signingOut = false;
-    }
-  }
-
-  async _onLinkAccount() {
-    if (this._linking) return;
-    const input = this._qs('#legacyAccountEmail');
-    if (!input.reportValidity()) return;
-    const email = input.value.trim();
-    if (!window.confirm(`Permanently link this sign-in to ${email} and reload PlannerTool?`)) return;
-    this._linking = true;
-    this._linkError = '';
-    try {
-      await this.authentication.linkAccount(email);
-    } catch (error) {
-      console.error('Account linking failed', error);
-      this._linkError = error.code === 'access_denied'
-        ? 'This account is not eligible for linking.' : 'Could not link the account. Please try again.';
-    } finally {
-      this._linking = false;
     }
   }
 
@@ -167,14 +146,6 @@ class ConfigModal extends LitElement {
               width: auto;
               margin: 0;
             }
-            .account-email {
-              display: block;
-              padding: 4px 0;
-              color: #374151;
-              font-size: 14px;
-              overflow-wrap: anywhere;
-              user-select: text;
-            }
             .status {
               margin-top: 12px;
               padding: 8px;
@@ -192,16 +163,8 @@ class ConfigModal extends LitElement {
               <auth-status .authentication=${this.authentication}></auth-status>`}
             <div class="form-row">
               <label for="configEmail">Account email</label>
-              <output id="configEmail" class="account-email"></output>
+              <input id="configEmail" type="email" autocomplete="email" />
             </div>
-            ${capabilities.linkAccount === true ? html`<div class="form-row">
-              <label for="legacyAccountEmail">Existing account email</label>
-              <input id="legacyAccountEmail" type="email" autocomplete="email" required
-                ?disabled=${this._linking} />
-              <button type="button" id="linkAccountBtn" class="btn" ?disabled=${this._linking}
-                @click=${this._onLinkAccount}>${this._linking ? 'Linking...' : 'Link account'}</button>
-              <div class="status" role="status">${this._linkError}</div>
-            </div>` : ''}
             ${capabilities.pat ? html`<div class="form-row">
               <label for="configPat">Personal Access Token (PAT)</label>
               <input type="password" id="configPat" placeholder="••••••••" />
@@ -258,10 +221,11 @@ class ConfigModal extends LitElement {
     `;
   }
 
-  updated() {
-    if (this.authentication !== null) {
+  updated(changed) {
+    if (changed.has('authentication') && this.authentication !== null) {
       const account = this.authentication.state.account;
       this._qs('#configEmail').value = account === null ? '' : account.email;
+      this._originalEmail = this._qs('#configEmail').value;
     }
   }
 
@@ -329,6 +293,21 @@ class ConfigModal extends LitElement {
         if (pat && !PAT_RE.test(pat)) {
           status.textContent = 'Invalid PAT format. Remove spaces or control characters.';
           return;
+        }
+        if (email !== this._originalEmail) {
+          if (email === '' || !emailInput.reportValidity()) {
+            status.textContent = 'Enter a valid email address.';
+            return;
+          }
+          try {
+            if (this.authentication === null) await dataService.updateAccountEmail(email);
+            else await this.authentication.updateEmail(email);
+            this._originalEmail = email;
+          } catch (error) {
+            console.error('Saving account email failed', error);
+            status.textContent = `Could not save email: ${error.message}`;
+            return;
+          }
         }
         if (email) await dataService.setLocalPref('user.email', email);
         await dataService.setLocalPref('autosave.interval', autosaveInterval);

@@ -65,6 +65,46 @@ class LegacyAccountClaim(BaseModel):
     email: str
 
 
+@router.put('/auth/email')
+async def update_account_email(payload: LegacyAccountClaim, request: Request, response: Response):
+    from planner_lib.session.broker import AuthFailure
+
+    context = get_session_context_from_request(request)
+    accounts = resolve_service(request, 'account_manager')
+    login = resolve_service(request, 'login_adapter')
+    broker = _is_entra(request)
+    try:
+        if broker:
+            profile = login.identities.profile(context['account_id'])
+            if profile['email'] == '' and login.profile(context)['capabilities']['linkAccount']:
+                eligible = login.storage.load('system', 'legacy_email_claims')['accounts']
+                matching = [account for account in accounts.list_accounts()
+                            if account['id'] in eligible
+                            and account['email'].casefold() == payload.email.strip().casefold()]
+                if matching:
+                    try:
+                        sid = login.claim_account(context, payload.email)
+                    except (ValueError, KeyError) as error:
+                        raise HTTPException(status_code=409, detail={
+                            'error': 'account_conflict',
+                            'message': 'Could not save this email. Contact an administrator.',
+                        }) from error
+                    response.headers['x-set-session-id'] = sid
+                    response.headers['Cache-Control'] = 'no-store'
+                    return login.profile(resolve_service(request, 'session_manager').get(sid))
+        accounts.update_email(context['account_id'], payload.email.strip())
+    except ValueError:
+        raise HTTPException(status_code=400, detail={'error': 'invalid_email', 'message': 'Invalid email address'})
+    except FileExistsError:
+        raise HTTPException(status_code=409, detail={'error': 'email_in_use', 'message': 'Email address is already in use'})
+    except AuthFailure as error:
+        return _auth_failure(error)
+    response.headers['Cache-Control'] = 'no-store'
+    if broker:
+        return login.profile(context)
+    return {'email': accounts.get_account_by_id(context['account_id'])['email']}
+
+
 @router.post('/auth/links/claim')
 async def claim_legacy_account(payload: LegacyAccountClaim, request: Request, response: Response):
     from planner_lib.session.broker import AuthFailure
@@ -256,7 +296,8 @@ async def api_session_post(response: Response, request: Request):
     except PermissionError:
         raise HTTPException(status_code=401, detail='Device authentication required')
     _set_auth_cookies(response, device, session, request)
-    return {'email': email}
+    account_id = resolve_service(request, 'account_manager').get_account_id(email)
+    return {'email': email, 'uuid': account_id}
 
 
 @router.get('/auth/me')
@@ -273,7 +314,7 @@ async def current_account(request: Request):
     email = context['email']
     accounts = resolve_service(request, 'account_manager')
     profile = resolve_service(request, 'login_adapter').profile(context['account_id'])
-    return {'email': email, 'name': profile['name'],
+    return {'email': email, 'uuid': context['account_id'], 'name': profile['name'],
             'patRequired': accounts.requires_pat(),
             'patError': resolve_service(request, 'credential_policy').credential_error(context['account_id']),
             'permissions': [permission for permission in AccountPermissions.ALL

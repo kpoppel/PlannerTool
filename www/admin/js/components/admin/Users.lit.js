@@ -124,6 +124,7 @@ export class AdminUsers extends LitElement {
     editingIds: { state: true }, permissionDraft: { state: true }, proposed: { state: true },
     reviewError: { state: true }, mailScope: { state: true }, mailFormat: { state: true },
     mailIds: { state: true }, mailStatus: { state: true }, account: { state: true },
+    emailDraft: { state: true },
   };
 
   constructor() {
@@ -158,6 +159,7 @@ export class AdminUsers extends LitElement {
     this.mailIds = [];
     this.mailStatus = '';
     this.account = null;
+    this.emailDraft = '';
     this._returnFocus = null;
   }
 
@@ -198,7 +200,8 @@ export class AdminUsers extends LitElement {
 
   get filteredUsers() {
     const query = this.search.trim().toLowerCase();
-    return this.users.filter((user) => user.email.toLowerCase().includes(query))
+    return this.users.filter((user) => user.email.toLowerCase().includes(query) ||
+      user.name.toLowerCase().includes(query))
       .filter((user) => this.view === 'all' ||
         (this.view === 'admins' && this._isAdmin(user)) ||
         (this.view === 'delegated' && !this._isAdmin(user) && user.permissions.length > 0) ||
@@ -343,6 +346,15 @@ export class AdminUsers extends LitElement {
     if (await this._runMutation(() => adminProvider.deleteUser(account.id))) this.dialog = '';
   }
 
+  async _saveEmail() {
+    const input = this.shadowRoot.querySelector('#account-email');
+    if (!input.reportValidity()) return;
+    const email = this.emailDraft.trim();
+    if (await this._runMutation(() => adminProvider.setUserEmail(this.account.id, email))) {
+      this.dialog = '';
+    }
+  }
+
   async resetAccess(account) {
     if (!this.enrollmentAvailable) return;
     if (this.busy) return;
@@ -442,7 +454,7 @@ export class AdminUsers extends LitElement {
       : this.mailScope === 'filtered' ? this.filteredUsers
         : this.users.filter((user) => this.mailScope === 'one'
           ? this.mailIds.includes(user.id) : this.selected.has(user.id));
-    return [...new Set(users.map((user) => user.email))].sort();
+    return [...new Set(users.map((user) => user.email).filter((email) => email !== ''))].sort();
   }
 
   get mailText() { return this.mailRecipients.join(this.mailFormat === 'lines' ? '\n' : '; '); }
@@ -552,7 +564,12 @@ export class AdminUsers extends LitElement {
               @input=${(event) => { this.newUserPat = event.target.value; }}></label>` : ''}
             <p class="muted">Initial access: standard user</p>
           </form>` : ''}
-          ${this.dialog === 'account' ? html`<p>${this.account.email}</p><div class="account-actions">
+          ${this.dialog === 'account' ? html`<p>${this.account.name}</p>
+            <form @submit=${(event) => { event.preventDefault(); this._saveEmail(); }}>
+              <label class="field">Email<input id="account-email" type="email" required
+                .value=${this.emailDraft} @input=${(event) => { this.emailDraft = event.target.value; }}></label>
+              <button type="submit">Save email</button>
+            </form><div class="account-actions">
             <button @click=${() => this._openEditor([this.account.id])}>Edit permissions</button>
             <button @click=${() => this._openMail('one', [this.account.id])}>Copy email</button>
             ${this.enrollmentAvailable ? html`
@@ -612,7 +629,7 @@ export class AdminUsers extends LitElement {
             this.view = value; this._filterChanged();
           }}>${label}<span class="count">${count}</span></button>`)}</div>
         <div class="filters">
-          <input type="search" aria-label="Search email" placeholder="Search email" .value=${this.search}
+          <input type="search" aria-label="Search name or email" placeholder="Search name or email" .value=${this.search}
             @input=${(event) => { this.search = event.target.value; this._filterChanged(); }}>
           <label>Permission<select id="permission" @change=${(event) => {
             this.permissionFilter = event.target.value; this._filterChanged();
@@ -643,6 +660,7 @@ export class AdminUsers extends LitElement {
             .checked=${pageUsers.length > 0 && pageSelected === pageUsers.length}
             .indeterminate=${pageSelected > 0 && pageSelected < pageUsers.length}
             ?disabled=${pageUsers.length === 0} @change=${(event) => this._selectPage(event.target.checked)}></th>
+          <th>Name</th>
           <th aria-sort=${this.sortBy === 'email' ? (this.ascending ? 'ascending' : 'descending') : 'none'}>
             <button class="email" @click=${() => this._sort('email')}>Email
               ${this.sortBy === 'email' ? (this.ascending ? html`&#8593;` : html`&#8595;`) : ''}</button></th>
@@ -653,10 +671,11 @@ export class AdminUsers extends LitElement {
               ${this.sortBy === 'lastActive' ? (this.ascending ? html`&#8593;` : html`&#8595;`) : ''}</button></th>
           <th aria-label="Actions"></th>
         </tr></thead><tbody>${pageUsers.map((user) => html`<tr class=${this.selected.has(user.id) ? 'selected' : ''}>
-          <td><input type="checkbox" aria-label=${`Select ${user.email}`} .checked=${this.selected.has(user.id)}
+          <td><input type="checkbox" aria-label=${`Select ${user.name}`} .checked=${this.selected.has(user.id)}
             @change=${(event) => this._toggleSelected(user.id, event.target.checked)}></td>
-          <td class="email-cell"><button class="email" @click=${() => this._openEditor([user.id])}>${user.email}</button>
+          <td class="email-cell"><button class="email" @click=${() => this._openEditor([user.id])}>${user.name}</button>
             ${this.current === user.id ? html`<span class="badge">You</span>` : ''}</td>
+          <td class="email-cell">${user.email}</td>
           <td>${this._isAdmin(user) ? html`<span class="badge admin">Administrator</span>`
             : user.permissions.length > 0 ? 'Delegated' : html`<span class="muted">Standard</span>`}</td>
           ${PERMISSIONS.slice(1).map(([key, label]) => html`<td class="permission">${this._hasAccess(user, key)
@@ -665,8 +684,8 @@ export class AdminUsers extends LitElement {
               title=${`${label}: ${this._isAdmin(user) ? 'via administrator' : 'direct access'}`}></span>`
             : html`<span class="no-access" aria-label=${`${label}: no access`}>-</span>`}</td>`)}
           <td class="activity">${this._renderLastActive(user)}</td>
-          <td><button class="quiet icon-button" title="Account actions" aria-label=${`Actions for ${user.email}`}
-            @click=${() => { this.account = user; this._openDialog('account'); }}>&hellip;</button></td>
+          <td><button class="quiet icon-button" title="Account actions" aria-label=${`Actions for ${user.name}`}
+            @click=${() => { this.account = user; this.emailDraft = user.email; this._openDialog('account'); }}>&hellip;</button></td>
         </tr>`)}</tbody></table>
         ${this.loading && this.users.length === 0 ? html`<div class="empty">Loading users...</div>`
           : filtered.length === 0 ? html`<div class="empty">${this.users.length === 0

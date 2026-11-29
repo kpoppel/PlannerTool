@@ -4,10 +4,11 @@ import { fulfillAccountApi } from './helpers.js';
 
 async function openUsers(page, options = {}) {
   const accounts = [
-    { id: 'self', email: 'admin@example.com', permissions: ['admin'], lastActive: 1792368000 },
-    { id: 'delegate', email: 'delegate@example.com', permissions: ['manage_projects'], lastActive: 1767225600 },
-    { id: 'standard', email: 'standard@example.com', permissions: [], lastActive: null },
+    { id: 'self', name: 'admin@example.com', email: 'admin@example.com', permissions: ['admin'], lastActive: 1792368000 },
+    { id: 'delegate', name: 'delegate@example.com', email: 'delegate@example.com', permissions: ['manage_projects'], lastActive: 1767225600 },
+    { id: 'standard', name: 'standard@example.com', email: 'standard@example.com', permissions: [], lastActive: null },
     ...Array.from({ length: 24 }, (_, index) => ({ id: `user-${index}`,
+      name: `user${String(index).padStart(2, '0')}@example.com`,
       email: `user${String(index).padStart(2, '0')}@example.com`, permissions: [], lastActive: null })),
   ];
   const saves = [];
@@ -45,7 +46,7 @@ async function openUsers(page, options = {}) {
         if (state.rejectCreate) {
           return route.fulfill({ status: 400, json: { detail: 'Account creation rejected' } });
         }
-        accounts.push({ id: 'new-user', email: payload.email, permissions: payload.permissions,
+        accounts.push({ id: 'new-user', name: payload.email, email: payload.email, permissions: payload.permissions,
           lastActive: null });
         return route.fulfill({ json: { ok: true } });
       }
@@ -101,7 +102,7 @@ test('Users table filters effective access, sorts last activity, and exports rec
   await expect(modal.getByText('24 unique recipients', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(modal).toHaveCount(0);
-  await editor.getByRole('searchbox', { name: 'Search email' }).fill('ADMIN@');
+  await editor.getByRole('searchbox', { name: 'Search name or email' }).fill('ADMIN@');
   await expect(editor.getByText('0 selected', { exact: true })).toBeVisible();
   await expect(editor.locator('tbody tr')).toHaveCount(1);
   await editor.getByRole('button', { name: 'Clear filters' }).click();

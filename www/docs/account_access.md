@@ -13,10 +13,8 @@ if access remains unavailable. Local work and a previously loaded task snapshot 
 remain available during an Azure credential failure, but remote refresh and publishing
 require valid access.
 
-Existing accounts may be linked during migration. If automatic matching did not link
-your existing account, use **Configuration > Existing account email > Link account**
-when offered, then follow the prompts. Contact your administrator if you are unsure
-which account to link. Sign out from Configuration; Entra installations do not use
+If your organization does not provide an email address, enter it when prompted.
+Sign out from Configuration; Entra installations do not use
 PlannerTool account keys, remembered-browser controls or PAT entry.
 
 ## Browser enrollment
@@ -46,9 +44,9 @@ cannot show an existing key again because the server stores only its hash.
 
 ## Configuration and account email
 
-Open **Configuration** from the gear button. **Account email** is displayed as
-non-editable text: it identifies the account currently signed in. Configuration
-does not change account identity.
+Open **Configuration** from the gear button to change **Account email**, then
+click **Save**. This does not change your account or permissions. For browser
+enrollment, use the new email with your existing account key when enrolling again.
 
 The Azure **Personal Access Token (PAT)** is separate from your account key.
 Enter your Azure PAT in the PAT field when Azure access requires it, then click

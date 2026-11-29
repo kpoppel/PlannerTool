@@ -95,6 +95,9 @@ class ExplicitAccountManager:
     def list_accounts(self):
         return list(self.accounts.values())
 
+    def list_user_profiles(self):
+        return [{**account, 'name': account['email']} for account in self.accounts.values()]
+
     def set_permissions(self, account_id, permissions):
         self.get_account_by_id(account_id)['permissions'] = list(permissions)
 
@@ -176,6 +179,7 @@ def test_get_users_returns_account_ids_and_current_id():
         'accounts': [{
             'id': '11111111-1111-4111-8111-111111111111',
             'email': 'current@example.com',
+            'name': 'current@example.com',
             'permissions': ['admin'],
         }],
         'currentId': '11111111-1111-4111-8111-111111111111',

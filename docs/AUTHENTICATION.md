@@ -25,13 +25,21 @@ case-insensitive claims using the validated ID token's `email` claim. A claim pr
 the account UUID, permissions and data and is permanently consumed. Later-created
 accounts are ineligible; established identity links never follow email changes.
 
-Without an email claim, the user gets a separate account with empty contact email.
-**Configuration > Existing account email > Link account** can merge it into an eligible
-account, moving views/scenarios, retaining the destination UUID/permissions, ending old
-source sessions and reloading the browser. Data-key collisions roll back the merge.
+Without an email claim, the user is prompted for an email on sign-in. An eligible
+legacy account with that email is merged, moving views/scenarios, retaining the
+destination UUID/permissions, ending old source sessions and reloading the browser.
+Otherwise the email becomes the new account's contact address. Data-key collisions
+roll back the merge.
 This accepted migration policy requires only the entered email, not proof of ownership:
 any signed-in user can claim an eligible administrator account. Restrict the enterprise
-application audience until migration is complete. There is no unlink/reassignment API.
+application audience until migration is complete. The claim is temporary upgrade
+compatibility and is intended for removal in the next version. There is no
+unlink/reassignment API.
+
+Users and administrators can change contact email without changing account UUID,
+permissions, identity links, sessions or owned data. For enrollment accounts, the
+new email is also the enrollment login; existing account keys and devices remain valid.
+Duplicate addresses are rejected case-insensitively.
 
 Mock sign-in deliberately impersonates an entered email, including administrators,
 preserving existing permissions and data. Its `link_existing_by_email` assertion is
@@ -177,6 +185,7 @@ API URL, including its subpath:
 | Common profile/status | `GET /auth/me` | Client state, including UUID profile or `account: null`; no ADO token acquisition |
 | Begin sign-in/reauthentication | `POST /auth/login/begin` | Browser transaction passed to the injected login presenter |
 | Browser callback | `GET /auth/login/callback` | Redeems the bound handoff and notifies the opener |
+| Change contact email | `PUT /auth/email` | Updated broker profile or enrollment email; missing-email sign-in may claim a legacy account |
 | Existing account claim | `POST /auth/links/claim` | Updated profile after the one-way merge |
 | Instance logout | `POST /auth/logout` | Signed-out client state |
 

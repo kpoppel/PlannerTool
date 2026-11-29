@@ -78,6 +78,9 @@ class FakeAccountManager:
     def list_accounts(self):
         return [self._storage.load('accounts', email) for email in self._storage.list_keys('accounts')]
 
+    def list_user_profiles(self):
+        return self.list_accounts()
+
     def get_account_id(self, email):
         return self._storage.load('accounts', email)['id']
 

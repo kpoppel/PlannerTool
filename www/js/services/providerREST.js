@@ -22,9 +22,9 @@ export class ProviderREST extends RestProviderBase {
     const recovery = createAuthRecovery({
       authentication,
       acquireSession: async () => {
-        const previous = this._accountEmail;
+        const previous = this._accountId;
         await this.acquireSession();
-        return previous === null || previous === this._accountEmail;
+        return previous === null || previous === this._accountId;
       },
       onSessionError: (error) => bus.emit(SessionEvents.EXPIRED, {
         ok: false,
@@ -48,7 +48,7 @@ export class ProviderREST extends RestProviderBase {
       }),
     });
     this._recovery = recovery;
-    this._accountEmail = null;
+    this._accountId = null;
     this._onAccountChanged = onAccountChanged;
   }
   // Initialize provider and acquire a session. Init should only perform
@@ -67,7 +67,7 @@ export class ProviderREST extends RestProviderBase {
   async _signOutEnrollment() {
     const response = await this._fetch('/api/auth/logout', { method: 'POST' }, 0, false);
     if (!response.ok) throw new Error(`Sign out failed: ${response.status}`);
-    this._accountEmail = null;
+    this._accountId = null;
     clearPatRecoveryNotifications();
     bus.emit(SessionEvents.CHANGED);
   }
@@ -82,7 +82,7 @@ export class ProviderREST extends RestProviderBase {
       throw new Error(typeof error.detail === 'string'
         ? error.detail : `Account deletion failed: ${response.status}`);
     }
-    this._accountEmail = null;
+    this._accountId = null;
     clearPatRecoveryNotifications();
     bus.emit(SessionEvents.CHANGED);
   }
@@ -95,6 +95,10 @@ export class ProviderREST extends RestProviderBase {
         const { showAuthDialog } = await import('../components/AuthDialog.lit.js');
         await showAuthDialog(this._resolveUrl('/api'), this._authentication);
         return this._authentication.state.account !== null;
+      }
+      if (state.account !== null && state.account.email === '') {
+        const { showAuthDialog } = await import('../components/AuthDialog.lit.js');
+        await showAuthDialog(this._resolveUrl('/api'), this._authentication);
       }
       return true;
     }
@@ -111,17 +115,34 @@ export class ProviderREST extends RestProviderBase {
       throw new Error(`Session renewal failed: ${response.status}`);
     }
     const account = await response.json();
-    if (this._accountEmail !== account.email) {
-      if (this._accountEmail !== null) {
+    if (typeof account.uuid !== 'string' || typeof account.email !== 'string') {
+      throw new Error('Session response requires an account UUID and email');
+    }
+    if (this._accountId !== account.uuid) {
+      if (this._accountId !== null) {
         this._identityInvalidated = true;
-        await this._onAccountChanged({ previous: this._accountEmail, next: account.email });
+        await this._onAccountChanged({ previous: this._accountId, next: account.uuid });
       }
-      this._accountEmail = account.email;
+      this._accountId = account.uuid;
       clearPatRecoveryNotifications();
       bus.emit(SessionEvents.CHANGED);
     }
     const { ProviderLocalStorage } = await import('./providerLocalStorage.js');
     await new ProviderLocalStorage().setLocalPref('user.email', account.email);
+  }
+
+  async updateAccountEmail(email) {
+    const response = await this._fetch('/api/auth/email', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    }, 0, false);
+    if (!response.ok) {
+      const payload = await response.json();
+      const detail = payload.detail;
+      const message = typeof detail === 'string' ? detail
+        : detail === undefined ? payload.error : detail.message;
+      throw new Error(message === undefined ? `Email update failed: ${response.status}` : message);
+    }
   }
 
   /**

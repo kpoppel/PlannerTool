@@ -201,6 +201,18 @@ describe('ProviderREST /api/session tests', () => {
     expectVitest(client.blocked).toBe(true);
   });
 
+  it('updates email without invalidating the same account context', async () => {
+    const state = createMockAuth('entra_signed_in').state;
+    const next = { ...state, account: { ...state.account, email: 'new@example.com' } };
+    const onAccountChanged = vi.fn();
+    const adapter = { updateEmail: vi.fn().mockResolvedValue(next) };
+    const client = createAuthClient({ adapter, initialState: state, instance: '/team_1', onAccountChanged });
+    await client.updateEmail('new@example.com');
+    expectVitest(client.state.account.email).toBe('new@example.com');
+    expectVitest(onAccountChanged).not.toHaveBeenCalled();
+    expectVitest(client.blocked).toBe(false);
+  });
+
   it('rejects a PAT response in the Entra HTTP adapter instead of selecting PAT', async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify(createMockAuth('pat_current').state)));
     const adapter = createBrokerHttpAdapter({ apiUrl: '/api', fetchImpl, presentLogin: vi.fn() });
@@ -218,9 +230,9 @@ describe('ProviderREST /api/session tests', () => {
     const provider = new ProviderREST({ onAccountChanged: invalidate });
     const emit = vi.spyOn(bus, 'emit');
     const fetch = vi.spyOn(provider, '_fetch');
-    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ email: 'first@example.com' })));
-    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ email: 'first@example.com' })));
-    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ email: 'second@example.com' })));
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ uuid: 'first', email: 'first@example.com' })));
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ uuid: 'first', email: 'renamed@example.com' })));
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ uuid: 'second', email: 'second@example.com' })));
     try {
       await provider.acquireSession();
       emit.mockClear();
@@ -228,7 +240,7 @@ describe('ProviderREST /api/session tests', () => {
       expectVitest(emit).not.toHaveBeenCalledWith(SessionEvents.CHANGED);
       await provider.acquireSession();
       expectVitest(emit).toHaveBeenCalledWith(SessionEvents.CHANGED);
-      expectVitest(invalidate).toHaveBeenCalledWith({ previous: 'first@example.com', next: 'second@example.com' });
+      expectVitest(invalidate).toHaveBeenCalledWith({ previous: 'first', next: 'second' });
       await expectVitest(provider._fetch('/api/tasks')).rejects.toMatchObject({ code: 'account_changed' });
     } finally {
       emit.mockRestore();
@@ -319,7 +331,9 @@ describe('ProviderREST /api/session tests', () => {
     server.use(
       http.post('/api/session', () =>
         HttpResponse.json({ detail: 'Device authentication required' }, { status: 401 })),
-      http.get('/api/auth/me', () => HttpResponse.json({ email: 'enrolled@example.com' })),
+      http.get('/api/auth/me', () => HttpResponse.json({
+        uuid: 'enrolled-account', email: 'enrolled@example.com',
+      })),
     );
 
     await new ProviderREST().init();

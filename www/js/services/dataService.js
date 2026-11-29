@@ -30,6 +30,9 @@ class DataService {
   async saveConfig(account) {
     return this.providers['rest'].saveConfig(account);
   }
+  async updateAccountEmail(email) {
+    return this.providers['rest'].updateAccountEmail(email);
+  }
   async signOut() {
     await this.providers['rest'].signOut();
     await this.providers['local'].clearBrowserData();

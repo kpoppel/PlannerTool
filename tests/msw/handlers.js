@@ -11,7 +11,7 @@ const health = {
   server_name: 'prod',
 };
 
-const session = { sessionId: 'e0a29ba9fc36494393fe9c1afa6fb609' };
+const session = { uuid: 'e0a29ba9fc36494393fe9c1afa6fb609', email: 'test@example.com' };
 
 const projects = [
   {

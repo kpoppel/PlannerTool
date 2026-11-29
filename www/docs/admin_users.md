@@ -6,15 +6,16 @@ The **Users** section (`#users`, full administrators only) manages accounts, adm
 
 ## Layout
 
-The searchable, paginated table shows account access, effective permissions and last activity.
+The searchable, paginated table shows names, contact emails, account access, effective permissions and last activity.
 Use the view buttons to show all users, administrators, delegated access or standard access.
-Filter by email or permission; sort by email or last activity. A missing activity date means
+Filter by name, email or permission; sort by email or last activity. A missing activity date means
 history is unavailable, not necessarily that the account was never used.
 
 ## Managing accounts
 
 - Use **Add user** to create an account, and the account actions menu to manage or remove it.
-- Click an email to review and edit permissions, including administrator access.
+- Click a name to review and edit permissions, including administrator access.
+- Use the account actions menu to change an email address without changing the account.
 - Select multiple users and choose **Edit permissions** to review a bulk change.
 - **Mailing list** or **Copy emails** copies or exports addresses for selected, filtered or all users.
 - **Reload users** re-reads the table.

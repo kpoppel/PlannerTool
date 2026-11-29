@@ -264,6 +264,51 @@ class AccountManager:
             })
         return sorted(accounts, key=lambda account: account['email'])
 
+    def list_user_profiles(self) -> list[dict]:
+        """Return contact details without exposing internal identity keys."""
+        links = {link['account_id']: link for key in self._storage.list_keys('external_identities')
+                 for link in [self._storage.load('external_identities', key)]}
+        profiles = []
+        for account in self.list_accounts():
+            account_id = account['id']
+            if account_id in links:
+                name, email = links[account_id]['name'], links[account_id]['email']
+            else:
+                name, email = account['email'], account['email']
+                if email.endswith('@identity.invalid'):
+                    name, email = 'Unknown user', ''
+                if self._storage.exists('account_auth', account_id):
+                    auth = self._storage.load('account_auth', account_id)
+                    if auth['enrolled']:
+                        name = auth['name']
+            profiles.append({**account, 'name': name, 'email': email})
+        return profiles
+
+    def update_email(self, account_id: str, email: str) -> None:
+        """Update contact email and, for enrolled accounts, their login key atomically."""
+        if (not isinstance(email, str) or email != email.strip() or len(email) > 320
+                or not _is_valid_email(email) or email.casefold().endswith('@identity.invalid')):
+            raise ValueError('Invalid email address')
+        with self._storage.transaction():
+            account = self.get_account_by_id(account_id)
+            for other in self.list_user_profiles():
+                if other['id'] != account_id and other['email'].casefold() == email.casefold():
+                    raise FileExistsError('Email address is already in use')
+            for key in self._storage.list_keys(self.DEFAULT_NS):
+                if key.casefold() == email.casefold() and key != account['email']:
+                    raise FileExistsError('Email address is already in use')
+            linked = False
+            for key in self._storage.list_keys('external_identities'):
+                link = self._storage.load('external_identities', key)
+                if link['account_id'] == account_id:
+                    linked = True
+                    self._storage.save('external_identities', key, {**link, 'email': email})
+            old_email = account['email']
+            if (not old_email.endswith('@identity.invalid') or not linked) and old_email != email:
+                record = self._storage.load(self.DEFAULT_NS, old_email)
+                self._storage.save(self.DEFAULT_NS, email, {**record, 'email': email})
+                self._storage.delete(self.DEFAULT_NS, old_email)
+
     def get_account_id(self, email: str) -> str:
         """Return the anonymous identifier for an internal login key."""
         return self._storage.load(self.DEFAULT_NS, email)['account_id']

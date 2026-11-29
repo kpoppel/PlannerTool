@@ -226,6 +226,66 @@ def test_missing_email_manual_claim_moves_owned_data_and_rotates_session(sandbox
                        headers={'Origin': 'http://localhost:8765'}).status_code == 403
 
 
+@pytest.mark.parametrize('email,legacy', [('alex@example.test', True), ('new@example.test', False)])
+def test_missing_email_submission_claims_eligible_account_or_sets_contact(sandbox, email, legacy):
+    client, _ = sandbox
+    login = prepare_live_accounts(client, {'issuer': BROKER_ISSUER,
+        'subject': 'no-email', 'name': 'External User'})
+    destination = login.accounts.get_account_id('alex@example.test')
+    state = client.post('/api/auth/login/begin', headers={'Origin': 'http://localhost:8765'}).json()['state']
+    source = complete_login(client, state).json()['account']['uuid']
+
+    response = client.put('/api/auth/email', json={'email': email})
+    assert response.status_code == 200
+    account = response.json()['account']
+    assert account['email'] == email
+    assert account['uuid'] == (destination if legacy else source)
+    assert client.get('/api/auth/me').json()['account'] == account
+    assert login.identities.resolve({'issuer': BROKER_ISSUER, 'subject': 'no-email'})['id'] == account['uuid']
+
+
+def test_broker_email_change_preserves_identity_and_rejects_duplicate(sandbox):
+    client, _ = sandbox
+    state = client.post('/api/auth/login/begin', headers={'Origin': 'http://localhost:8765'}).json()['state']
+    before = complete_login(client, state).json()['account']
+    assert client.put('/api/auth/email', json={'email': 'sam@example.test'}).status_code == 409
+    response = client.put('/api/auth/email', json={'email': 'new@example.test'})
+    assert response.status_code == 200
+    assert response.json()['account']['uuid'] == before['uuid']
+    assert response.json()['account']['email'] == 'new@example.test'
+    users = client.get('/admin/v1/users').json()['accounts']
+    alex = next(user for user in users if user['id'] == before['uuid'])
+    assert alex['name'] == 'Alex Sandbox'
+    assert alex['email'] == 'new@example.test'
+    sam = next(user for user in users if user['name'] == 'Sam Sandbox')
+    assert client.put(f"/admin/v1/users/{sam['id']}/email",
+                      json={'email': 'updated@example.test'}).status_code == 200
+    assert login_profile_email(client, sam['id']) == 'updated@example.test'
+
+
+def test_missing_email_merge_collision_keeps_original_account(sandbox):
+    from planner_lib.storage.user_store import UserDataStore
+
+    client, _ = sandbox
+    login = prepare_live_accounts(client, {'issuer': BROKER_ISSUER,
+        'subject': 'colliding-account', 'name': 'External User'})
+    destination = login.accounts.get_account_id('alex@example.test')
+    state = client.post('/api/auth/login/begin', headers={'Origin': 'http://localhost:8765'}).json()['state']
+    source = complete_login(client, state).json()['account']['uuid']
+    store = UserDataStore('views', 'view_register', 'view_register.lock', login.storage)
+    store.save_item(source, 'same', {'name': 'Source'})
+    store.save_item(destination, 'same', {'name': 'Destination'})
+    response = client.put('/api/auth/email', json={'email': 'alex@example.test'})
+    assert response.status_code == 409
+    assert client.get('/api/auth/me').json()['account']['uuid'] == source
+    assert store.load_item(source, 'same')['name'] == 'Source'
+    assert store.load_item(destination, 'same')['name'] == 'Destination'
+
+
+def login_profile_email(client, account_id):
+    return client.app.state.container.get('login_adapter').identities.profile(account_id)['email']
+
+
 def test_fresh_live_installation_first_account_is_only_initial_admin(sandbox):
     client, requests = sandbox
     login = prepare_live_accounts(client, {'issuer': BROKER_ISSUER, 'subject': 'first', 'name': 'First'})

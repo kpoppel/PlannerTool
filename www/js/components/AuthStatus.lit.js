@@ -73,11 +73,31 @@ export class AuthStatus extends LitElement {
     try {
       const completed = await this.authentication.signIn();
       if (!completed) this._message = 'Sign-in cancelled.';
-      this.dispatchEvent(new CustomEvent('auth-complete', { detail: completed }));
+      if (!completed || this.authentication.state.account.email !== '') {
+        this.dispatchEvent(new CustomEvent('auth-complete', { detail: completed }));
+      }
     } catch (error) {
       if (AUTH_DECISIONS[error.code] === undefined) throw error;
       await this.authentication.handleDecision(error.code);
       this._message = this._statusMessage();
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  async _onEmailSubmit(event) {
+    event.preventDefault();
+    if (this._busy) return;
+    const input = this.renderRoot.querySelector('#account-email');
+    if (!input.reportValidity()) return;
+    this._busy = true;
+    this._message = '';
+    try {
+      await this.authentication.updateEmail(input.value.trim());
+      this.dispatchEvent(new CustomEvent('auth-complete', { detail: true }));
+    } catch (error) {
+      console.error('Saving account email failed', error);
+      this._message = error.message;
     } finally {
       this._busy = false;
     }
@@ -101,6 +121,12 @@ export class AuthStatus extends LitElement {
         Authentication service cleanup is pending; the delegated grant will expire.</p>` : ''}
       ${account === null ? '' : html`<p data-auth-account>${account.email}</p>`}
       <p role="status">${this._statusMessage()}</p>
+      ${account !== null && account.email === '' ? html`
+        <form @submit=${this._onEmailSubmit}>
+          <label for="account-email">Email address</label>
+          <input id="account-email" type="email" autocomplete="email" required ?disabled=${this._busy}>
+          <button type="submit" ?disabled=${this._busy}>Continue</button>
+        </form>` : ''}
       <div class="actions">
         ${needsLogin || capabilities.reauthenticate ? html`
           <button ?disabled=${this._busy} @click=${this._onSignIn}>${capabilities.reauthenticate

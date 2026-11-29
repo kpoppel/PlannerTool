@@ -26,7 +26,7 @@ async def admin_get_users(request: Request):
     try:
         context = get_session_context_from_request(request)
         account_manager = resolve_service(request, 'account_manager')
-        return {'accounts': account_manager.list_accounts(), 'currentId': context['account_id'],
+        return {'accounts': account_manager.list_user_profiles(), 'currentId': context['account_id'],
             'requiresPat': account_manager.requires_pat()}
     except Exception as e:
         logger.exception('Failed to list users/admins: %s', e)
@@ -116,6 +116,24 @@ async def admin_set_user_permissions(account_id: str, request: Request):
     except Exception as e:
         logger.exception('Failed to update user permissions: %s', e)
         raise HTTPException(status_code=500, detail='Internal server error')
+
+
+@router.put('/admin/v1/users/{account_id}/email')
+@require_admin_session
+async def admin_set_user_email(account_id: str, request: Request):
+    """Update an account's contact email without changing its identity."""
+    payload = await request.json()
+    if not isinstance(payload, dict) or set(payload) != {'email'} or not isinstance(payload['email'], str):
+        raise HTTPException(status_code=400, detail={'error': 'invalid_payload', 'message': 'Expected email'})
+    try:
+        resolve_service(request, 'account_manager').update_email(account_id, payload['email'].strip())
+    except KeyError:
+        raise HTTPException(status_code=404, detail={'error': 'account_not_found', 'message': 'Account not found'})
+    except ValueError:
+        raise HTTPException(status_code=400, detail={'error': 'invalid_email', 'message': 'Invalid email address'})
+    except FileExistsError:
+        raise HTTPException(status_code=409, detail={'error': 'email_in_use', 'message': 'Email address is already in use'})
+    return {'ok': True}
 
 
 @router.delete('/admin/v1/users/{account_id}')

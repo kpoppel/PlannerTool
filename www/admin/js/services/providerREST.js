@@ -207,6 +207,12 @@ export class AdminProviderREST extends RestProviderBase {
     );
   }
 
+  async setUserEmail(accountId, email) {
+    return this._requestWithBody(
+      `/admin/v1/users/${encodeURIComponent(accountId)}/email`, { email }, 'PUT',
+    );
+  }
+
   async deleteUser(accountId) {
     return this._requestJson(`/admin/v1/users/${encodeURIComponent(accountId)}`, {
       method: 'DELETE',

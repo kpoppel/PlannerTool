@@ -5,6 +5,7 @@ export function fulfillAccountApi(route, body) {
   const path = new URL(route.request().url()).pathname;
   if (path.endsWith('/auth/config')) return route.fulfill({ json: { mode: 'local' } });
   if (path.endsWith('/auth/me')) return route.fulfill({ json: {
+    uuid: 'test-account',
     name: 'Test User',
     patRequired: true,
     patError: null,
@@ -12,6 +13,7 @@ export function fulfillAccountApi(route, body) {
     devices: [],
     ...body,
   } });
+  if (path.endsWith('/session')) return route.fulfill({ json: { uuid: 'test-account', ...body } });
   return route.fulfill({ json: path.endsWith('/auth/release-notes')
     ? { releaseId: 'v6.0.0', acknowledged: true } : body });
 }
