@@ -247,7 +247,7 @@ class AzureDevOpsBackend(BackendPort):
         for plan in plans:
             area_key = plan['area_path'].strip('/\\').replace('/', '\\').casefold()
             if area_key in owners and owners[area_key] != plan['id']:
-                raise BackendConfigError(f"Ambiguous source owner for area {plan['area_path']}")
+                raise BackendConfigError('Ambiguous source owner', failed_path=plan['area_path'])
             owners[area_key] = plan['id']
         seed_by_id = {}
         raw_seeds = []

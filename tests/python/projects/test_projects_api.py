@@ -426,19 +426,49 @@ def test_tasks_backend_outage_without_stale_returns_503(authenticated_client):
     assert 'backend_unavailable' in r.text
 
 
-def test_tasks_backend_misconfigured_returns_500(authenticated_client):
+@pytest.mark.parametrize('failed_path', ['Platform\\Development\\Retired', None])
+def test_tasks_backend_misconfigured_returns_500(authenticated_client, failed_path):
     from planner_lib.backend.errors import BackendConfigError
 
     class TaskRepo:
         def read(self, project_id=None, credential=None):
-            raise BackendConfigError('TF401232: area path does not exist')
+            raise BackendConfigError('TF401232: SDK diagnostic', failed_path=failed_path)
 
     register_service_on_client(authenticated_client, 'task_repository', TaskRepo())
     register_service_on_client(authenticated_client, 'session_manager', _make_session_mgr(authenticated_client))
 
     r = authenticated_client.get('/api/tasks')
     assert r.status_code == 500
-    assert 'backend_misconfigured' in r.text
+    expected = ('Could not load tasks for Azure DevOps area path "Platform\\Development\\Retired". '
+                'Verify the area path in the plan configuration.' if failed_path is not None
+                else 'Task source configuration is invalid.')
+    assert r.json() == {'error': 'backend_misconfigured', 'message': expected}
+
+
+def test_admin_plan_refresh_reports_the_failing_area_not_the_requested_plan(authenticated_client, monkeypatch):
+    from types import SimpleNamespace
+    from planner_lib.backend.errors import BackendConfigError
+    from planner_lib.middleware import admin
+
+    def rebuild_now(credential):
+        raise BackendConfigError('TF51011: SDK diagnostic', failed_path='Platform\\Retired')
+
+    monkeypatch.setattr(admin, 'has_admin_access', lambda request, *permissions: True)
+    register_service_on_client(authenticated_client, 'admin_service', SimpleNamespace(
+        get_config=lambda key: {'project_map': [{'id': 'plan', 'area_path': 'Platform\\Active'}]},
+    ))
+    register_service_on_client(authenticated_client, 'task_repository', SimpleNamespace(
+        rebuild_now=rebuild_now,
+    ))
+
+    r = authenticated_client.post('/admin/v1/projects/plan/refresh')
+
+    assert r.status_code == 500
+    assert r.json() == {
+        'error': 'backend_misconfigured',
+        'message': ('Could not load tasks for Azure DevOps area path "Platform\\Retired". '
+                    'Verify the area path in the plan configuration.'),
+    }
 
 
 def test_tasks_update_success_and_errors(authenticated_client):

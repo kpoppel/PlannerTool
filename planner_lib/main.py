@@ -13,6 +13,7 @@ To create an app for production or local runs:
 Note: we intentionally do not create a global `app` at import time.
 """
 from dataclasses import dataclass, field
+import logging
 import os
 from typing import Any, Dict, Tuple, cast
 
@@ -515,7 +516,7 @@ def _build_app(
             error = policy.authentication_failed(credential)
         return JSONResponse(status_code=403, content={'error': error})
 
-    from planner_lib.backend.errors import BackendAuthError, BackendUnavailableError
+    from planner_lib.backend.errors import BackendAuthError, BackendConfigError, BackendUnavailableError
     from planner_lib.session.broker import AuthFailure
 
     @app.exception_handler(AuthFailure)
@@ -530,6 +531,20 @@ def _build_app(
     @app.exception_handler(BackendUnavailableError)
     async def backend_unavailable_exception_handler(request, exc):
         return JSONResponse(status_code=503, content={'error': 'backend_unavailable'})
+
+    @app.exception_handler(BackendConfigError)
+    async def backend_config_exception_handler(request, exc: BackendConfigError):
+        logging.getLogger(__name__).warning('Task source configuration error: area path=%r',
+                                            exc.failed_path, exc_info=exc)
+        message = 'Task source configuration is invalid.'
+        if exc.failed_path is not None:
+            message = (
+                f'Could not load tasks for Azure DevOps area path "{exc.failed_path}". '
+                'Verify the area path in the plan configuration.'
+            )
+        return JSONResponse(status_code=500, content={
+            'error': 'backend_misconfigured', 'message': message,
+        })
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(request, exc):

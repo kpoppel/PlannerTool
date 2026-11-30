@@ -80,9 +80,13 @@ export class AdminProviderREST extends RestProviderBase {
   }
 
   async refreshPlan(planId) {
-    return this._requestJson(`/admin/v1/projects/${encodeURIComponent(planId)}/refresh`, {
+    const result = await this._requestJson(`/admin/v1/projects/${encodeURIComponent(planId)}/refresh`, {
       method: 'POST',
     });
+    if (!result.ok && result.error.code === 'backend_misconfigured') {
+      return fail({ ...result.error, message: result.error.detail.message });
+    }
+    return result;
   }
 
   async getAdoProcesses() {

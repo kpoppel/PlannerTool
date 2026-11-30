@@ -9,7 +9,7 @@ from planner_lib.middleware.session import (
 )
 from planner_lib.services.resolver import resolve_service
 from planner_lib.backend.port import DiagnosticBackend
-from planner_lib.backend.errors import BackendConfigError, BackendDecisionError, BackendUnavailableError
+from planner_lib.backend.errors import BackendDecisionError, BackendUnavailableError
 import logging
 
 router = APIRouter()
@@ -83,14 +83,6 @@ async def api_tasks(request: Request, response: Response):
             status_code=503,
             detail={'error': 'backend_unavailable', 'message': 'Azure DevOps is currently unreachable. Please try again later.'},
         )
-    except BackendConfigError:
-        raise HTTPException(
-            status_code=500,
-            detail={
-                'error': 'backend_misconfigured',
-                'message': 'Task source configuration is invalid. See server logs for project and area path details.',
-            },
-        )
     try:
         backend = resolve_service(request, 'backend')
         if isinstance(backend, DiagnosticBackend):
@@ -153,8 +145,6 @@ async def api_tasks_update(request: Request, payload: list[dict] = Body(default=
         raise HTTPException(status_code=422, detail={'error': 'invalid_allocation', 'message': str(exc)}) from exc
     except BackendUnavailableError as exc:
         raise HTTPException(status_code=503, detail={'error': 'backend_unavailable', 'message': 'Publication requires the complete task forest'}) from exc
-    except BackendConfigError as exc:
-        raise HTTPException(status_code=500, detail={'error': 'backend_misconfigured', 'message': 'Task source configuration is invalid'}) from exc
     if not result.get('ok', True) and result.get('errors'):
         logger.warning("Task update completed with errors: %s", result['errors'])
 

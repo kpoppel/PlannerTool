@@ -53,9 +53,10 @@ async function setup(page) {
     if (/\/projects\/[^/]+\/refresh$/.test(path)) {
       state.refreshes.push(path);
       if (state.holdLoad !== null) await state.holdLoad;
-      if (state.failLoad) return route.fulfill({ status: 403, json: { detail: {
-        error: 'area_not_readable', message: 'Cannot read this area',
-      } } });
+      if (state.failLoad) return route.fulfill({ status: 500, json: {
+        error: 'backend_misconfigured',
+        message: 'Could not load tasks for Azure DevOps area path "Platform\\Retired".',
+      } });
       return route.fulfill({ json: { plan_id: path.split('/').at(-2), item_count: 7, completed_at: 'now' } });
     }
     if (path.endsWith('/ado-processes/resolve')) {
@@ -172,10 +173,20 @@ test('Delegate edits, reorders, archives, restores and changes default workforce
   drawer = page.locator('plan-drawer');
   await expect(drawer.getByLabel('Closed work history', { exact: true })).toHaveValue('0');
   await expect(drawer.getByLabel('Plan level', { exact: true })).toHaveValue('Team');
+  await drawer.getByRole('button', { name: 'Change area path...', exact: true }).click();
+  const picker = drawer.locator('plan-area-path-picker');
+  const pathList = picker.locator('.paths');
+  const nameField = drawer.getByLabel('Plan name', { exact: true });
+  await expect(pathList).toBeVisible();
+  const pickerBounds = await picker.boundingBox();
+  const nameBounds = await nameField.boundingBox();
+  expect(pickerBounds.y + pickerBounds.height).toBeLessThan(nameBounds.y);
+  await picker.getByRole('button', { name: 'Cancel', exact: true }).click();
   await drawer.getByLabel('Plan name', { exact: true }).fill('Renamed');
   await drawer.getByLabel('Closed work history', { exact: true }).selectOption('30');
   await drawer.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(drawer.getByRole('status')).toContainText('Loaded 7');
+  expect(state.config.project_map[0].area_path).toBe('Platform\\Cancel');
   await drawer.getByRole('button', { name: 'Done', exact: true }).click();
   await list.getByLabel('Actions for Beta', { exact: true }).click();
   await list.getByRole('button', { name: 'Move up', exact: true }).last().click();
@@ -236,11 +247,11 @@ test('Rejected create retains the draft; failed data load keeps the plan and off
   state.rejectSave = false;
   state.failLoad = true;
   await drawer.getByRole('button', { name: 'Create plan', exact: true }).click();
-  await expect(drawer.getByRole('status')).toContainText('Data not loaded');
+  await expect(drawer.getByRole('status')).toContainText('Azure DevOps area path "Platform\\Retired"');
   expect(state.config.project_map).toHaveLength(1);
   await drawer.getByRole('button', { name: 'Done', exact: true }).click();
   const list = page.locator('plans-list');
-  await expect(list).toContainText('Data not loaded');
+  await expect(list).toContainText('Azure DevOps area path "Platform\\Retired"');
   state.failLoad = false;
   await list.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(list).toContainText('Loaded 7 work items');

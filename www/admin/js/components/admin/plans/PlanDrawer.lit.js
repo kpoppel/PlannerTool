@@ -26,6 +26,8 @@ export class PlanDrawer extends LitElement {
       min-height: 0; margin-bottom: 0; }
     .body.area-step > fieldset > .area-editor { display: flex; flex: 1;
       flex-direction: column; min-height: 0; }
+    .body:not(.area-step) .area-editor { margin-bottom: 18px; }
+    .body:not(.area-step) plan-area-path-picker { height: auto; max-height: 360px; }
     footer { border-top: 1px solid #e5e7eb; display: flex; gap: 8px; justify-content: flex-end; }
     .steps { display: flex; gap: 8px; padding: 0; list-style: none; margin-bottom: 0; }
     .steps li { flex: 1; font-size: 12px; color: #6b7280; border-bottom: 3px solid #e5e7eb; padding: 10px 0 6px; }
@@ -223,7 +225,7 @@ export class PlanDrawer extends LitElement {
   render() {
     if (this.draft === null) return '';
     const editing = this.plan !== null;
-    const areaStep = editing ? this.changeArea : this.step === 0;
+    const areaStep = !editing && this.step === 0;
     return html`<div class="scrim" @click=${() => { if (!this.busy) this._emit('close-drawer', null); }}></div>
       <section class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabindex="-1"
         @keydown=${this._onKeydown}><header><h2 id="drawer-title">${editing ? 'Edit plan' : 'New plan'}</h2>

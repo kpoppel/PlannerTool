@@ -13,6 +13,13 @@ Template - do not change :
 ### Changed
 ### Fixed
 ---
+## [v6.0.2] - unreleased
+### Added
+### Changed
+### Fixed
+- Keep the area picker from overlapping other fields when editing a plan.
+- Identify the failing Azure DevOps area path when task loading or a plan refresh fails due to configuration.
+
 ## [v6.0.1] - 2026-11-29
 ### Added
 ### Changed
