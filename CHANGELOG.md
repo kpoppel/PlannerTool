@@ -13,7 +13,7 @@ Template - do not change :
 ### Changed
 ### Fixed
 ---
-## [v6.0.2] - unreleased
+## [v6.0.2] - 2026-11-30
 ### Added
 ### Changed
 ### Fixed
